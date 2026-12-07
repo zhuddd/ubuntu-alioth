@@ -90,6 +90,10 @@ sudo apt install bc bison clang cmake device-tree-compiler dwarves flex \
 8. **legacy iptables 需要 `CONFIG_NETFILTER_XTABLES_LEGACY`**——缺了它防火墙规则全部失效
 9. **WiFi 省电导致 SSH 卡顿**——`wifi.powersave=2` 关闭
 10. **分数缩放（scale-monitor-framebuffer）会把缩放搞坏**——保持关闭
+11. **重启后自动回落 fastboot**——ABL 槽位重试计数耗尽 + BCB 命令残留，
+    主线内核不回写"启动成功"，约 7 次重启后必现（`scripts/fix-boot-slot.sh` 自愈）
+12. **登录界面与锁屏壁纸/主题不同**——GDM 走 `com.ubuntu.login-screen` +
+    按 `color-scheme` 选浅/深壁纸变体（`scripts/unify-login-style.sh` 统一）
 
 ## 相关项目
 

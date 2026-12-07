@@ -193,6 +193,52 @@ NetworkManager 配置 `wifi.powersave = 2`（持久化）。
 
 ---
 
+## 13. 重启后自动回落 fastboot（A/B 槽位计数耗尽）
+
+**症状**：系统用得好好的，某次重启后直接进 fastboot，反复重启都"自动回到
+fastboot"，进不去 Ubuntu。启动链（boot_a 镜像）完好无损。
+
+**真因**（两个叠加，都在 misc 分区的启动元数据里）：
+1. **BCB 命令残留**：misc 开头的 bootloader_message command 字段残留
+   `bootonce-bootloader`（"下次启动进 bootloader"指令，之前 fastboot 调试
+   留下的），冷启动会被拉进 fastboot；
+2. **槽位重试计数耗尽**：ABL 防变砖机制——每次开机尝试把 `slot-retry-count`
+   减 1，归零就把该槽标记 `slot-unbootable` 拒绝引导（`fastboot getvar all`
+   可见）。**主线内核从不回写"启动成功"标记**，所以计数只减不增，刷机后
+   重启约 7 次必然耗尽。
+
+**结论**：跑 `sudo bash scripts/fix-boot-slot.sh`（清 BCB + 重写槽位元数据，
+successful=1 停止倒计时 + 安装 `fix-boot-slot.service` 每次开机自愈）。
+手动急救：`fastboot set_active a` 重置计数后 `fastboot reboot`。
+misc@2048 是 AOSP BootloaderControl（magic `\0AB0`），字节布局
+`priority:4|tries:3|successful:1`，与 getvar 的 retry-count 交叉验证一致。
+
+---
+
+## 14. 登录界面与锁屏的壁纸/主题不同
+
+**症状**：登录界面（GDM greeter）和锁屏壁纸不一致、明暗风格不一致。
+改 `org.gnome.desktop.background` 也没用。
+
+**真因**（三层，实测从 gnome-shell JS 逆出）：
+1. **登录界面背景由 Ubuntu 补丁控制**：GNOME 46 的 screenShield 里
+   `com.ubuntu.login-screen` 的 `background-picture-uri` 直接给
+   `#lockDialogGroup` 上内联样式；为空时回退 CSS 纯色 `#282828`。
+   系统级 dconf 还需要 `/etc/dconf/profile/gdm`（Ubuntu 默认不带，
+   不建的话 gdm 根本不读系统配置）；
+2. **壁纸有浅/深两个变体**：`picture-uri` / `picture-uri-dark` 按
+   `color-scheme` 二选一。k40 是 `prefer-dark`（取深色图），gdm 是
+   `default`（取浅色图）——两边永远各显示一张；
+3. **控件明暗由 `color-scheme` 决定**：登录界面与锁屏的对话框、时钟等
+   深浅风格也靠这个键，必须一致。
+
+**结论**：跑 `sudo bash scripts/unify-login-style.sh [壁纸]`——所有壁纸键
+（background/screensaver/com.ubuntu.login-screen）指到同一张图 + 两个用户
+`color-scheme` 对齐（如 `prefer-dark`）+ 主题字体屏幕键盘写入
+`gdm.d/01-style`。断言验证后重启 GDM 生效。
+
+---
+
 ## 附：Windows + WSL 调试的坑
 
 - **WSL 默认看不到 USB 设备**——`usbipd-win` 把手机挂进 WSL

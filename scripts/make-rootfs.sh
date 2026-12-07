@@ -135,6 +135,94 @@ $SUDO mkdir -p "$MNT/var/lib/gdm3/.config"
 $SUDO cp "$MNT/home/k40/.config/monitors.xml" "$MNT/var/lib/gdm3/.config/monitors.xml"
 $SUDO chown -R gdm:gdm "$MNT/var/lib/gdm3/.config"
 
+# 登录界面与锁屏统一外观（壁纸/主题/屏幕键盘，见 docs/pitfalls.md #14）
+WP='file:///usr/share/backgrounds/gnome/adwaita-d.jpg'
+$SUDO mkdir -p "$MNT/etc/dconf/profile" "$MNT/etc/dconf/db/gdm.d"
+$SUDO tee "$MNT/etc/dconf/profile/gdm" > /dev/null <<EOF
+user-db:user
+system-db:gdm
+EOF
+$SUDO tee "$MNT/etc/dconf/db/gdm.d/01-style" > /dev/null <<EOF
+[org/gnome/desktop/background]
+picture-uri='$WP'
+picture-uri-dark='$WP'
+color-shading-type='solid'
+
+[org/gnome/desktop/screensaver]
+picture-uri='$WP'
+
+[com/ubuntu/login-screen]
+background-picture-uri='$WP'
+background-size='cover'
+background-repeat='no-repeat'
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+gtk-theme='Adwaita'
+icon-theme='Adwaita'
+cursor-theme='Adwaita'
+font-name='Cantarell 11'
+
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+EOF
+# dconf update 离线跑不了（要 glib 编译），开机先于 gdm 编译一次
+$SUDO tee "$MNT/etc/systemd/system/alioth-dconf-compile.service" > /dev/null <<EOF
+[Unit]
+Description=Compile dconf system databases
+After=local-fs.target
+Before=gdm.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dconf update
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+$SUDO ln -sf /etc/systemd/system/alioth-dconf-compile.service \
+  "$MNT/etc/systemd/system/multi-user.target.wants/alioth-dconf-compile.service"
+
+# A/B 槽位自愈（清 BCB + 重置重试计数，见 docs/pitfalls.md #13）
+$SUDO tee "$MNT/usr/local/sbin/fix-boot-slot.sh" > /dev/null <<'SCRIPT'
+#!/bin/bash
+MISC=/dev/disk/by-partlabel/misc
+LOG=/var/log/fix-boot-slot.log
+[ -e "$MISC" ] || exit 0
+python3 - <<'PY'
+import os, datetime
+MISC = '/dev/disk/by-partlabel/misc'
+LOG = '/var/log/fix-boot-slot.log'
+fd = os.open(MISC, os.O_RDWR)
+before = os.pread(fd, 2112, 0)
+line = f"{datetime.datetime.now()} before: bcb={before[:20]!r} slot_blk={before[2048:2070].hex()}\n"
+os.pwrite(fd, b'\x00' * 32, 0)          # BCB command 清零 = 正常启动
+blk = bytearray(22)
+blk[0] = 0xFF                            # slot a: prio15/tries7/successful=1 停止倒计时
+blk[1] = 0x7E                            # slot b: prio14/tries7/successful=0
+blk[5:8] = b'AB0'                        # magic
+blk[16:18] = b'_a'                       # slot suffix
+os.pwrite(fd, bytes(blk), 2048)
+os.fsync(fd)
+os.close(fd)
+open(LOG, 'a').write(line)
+PY
+SCRIPT
+$SUDO chmod 755 "$MNT/usr/local/sbin/fix-boot-slot.sh"
+$SUDO tee "$MNT/etc/systemd/system/fix-boot-slot.service" > /dev/null <<EOF
+[Unit]
+Description=Reset A/B slot metadata (self-heal against fastboot fallback)
+After=local-fs.target
+Before=gdm.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fix-boot-slot.sh
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+$SUDO ln -sf /etc/systemd/system/fix-boot-slot.service \
+  "$MNT/etc/systemd/system/multi-user.target.wants/fix-boot-slot.service"
+
 $SUDO umount "$MNT"
 trap - EXIT
 
