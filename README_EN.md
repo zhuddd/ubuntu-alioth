@@ -42,6 +42,9 @@ Getting Android back: flash `boot`/`dtbo` from an official ROM and wipe `userdat
 
 ## Quick start
 
+**Flashing guides**: [Beginner's guide (zh)](docs/flash-beginner.md) ·
+[Agent guide](docs/flash-agent.md) (exact commands & verification)
+
 ```bash
 # prerequisites (see docs/prerequisites.md)
 sudo apt install clang cmake device-tree-compiler libelf-dev libssl-dev \

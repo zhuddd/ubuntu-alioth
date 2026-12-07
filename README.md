@@ -33,6 +33,9 @@
 
 ## 快速开始
 
+**刷入教程**：[小白版](docs/flash-beginner.md)（照着做即可）·
+[Agent 版](docs/flash-agent.md)（精确命令与验证清单）
+
 ### 依赖（x86_64 Linux / WSL）
 
 ```bash
