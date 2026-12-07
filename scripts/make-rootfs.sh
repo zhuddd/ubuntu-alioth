@@ -130,6 +130,10 @@ $SUDO tee "$MNT/home/k40/.config/monitors.xml" > /dev/null <<EOF
 </monitors>
 EOF
 $SUDO chown -R 1000:1000 "$MNT/home/k40/.config"
+# GDM 登录界面也是竖屏（greeter 跑在 gdm 用户下，用它自己的 monitors.xml）
+$SUDO mkdir -p "$MNT/var/lib/gdm3/.config"
+$SUDO cp "$MNT/home/k40/.config/monitors.xml" "$MNT/var/lib/gdm3/.config/monitors.xml"
+$SUDO chown -R gdm:gdm "$MNT/var/lib/gdm3/.config"
 
 $SUDO umount "$MNT"
 trap - EXIT
